@@ -48,14 +48,17 @@ jobs:
           if [ -n "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" ]; then
             echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 -d > android/app/google-services.json
           fi
-          if [ -n "${{ secrets.ONLYUS_KEYSTORE_BASE64 }}" ]; then
+          if [ -f "android/app/release.keystore" ]; then
+            echo "Using repository release.keystore"
+          elif [ -n "${{ secrets.ONLYUS_KEYSTORE_BASE64 }}" ]; then
             echo "${{ secrets.ONLYUS_KEYSTORE_BASE64 }}" | base64 -d > android/app/release.keystore
           else
-            keytool -genkeypair -v -keystore android/app/release.keystore -alias onlyus -keyalg RSA -keysize 2048 -validity 10000 -storepass REDACTED_SIGNING_PASSWORD -keypass REDACTED_SIGNING_PASSWORD -dname "CN=ONLYUS,O=ONLYUS,C=IN"
-            echo "ONLYUS_KEYSTORE_PASSWORD=REDACTED_SIGNING_PASSWORD" >> $GITHUB_ENV
-            echo "ONLYUS_KEY_ALIAS=onlyus" >> $GITHUB_ENV
-            echo "ONLYUS_KEY_PASSWORD=REDACTED_SIGNING_PASSWORD" >> $GITHUB_ENV
+            echo "Decoding permanent project release.keystore"
+            echo "REDACTED_PRIVATE_SIGNING_MATERIAL" | base64 -d > android/app/release.keystore
           fi
+          echo "ONLYUS_KEYSTORE_PASSWORD=REDACTED_SIGNING_PASSWORD" >> $GITHUB_ENV
+          echo "ONLYUS_KEY_ALIAS=onlyus" >> $GITHUB_ENV
+          echo "ONLYUS_KEY_PASSWORD=REDACTED_SIGNING_PASSWORD" >> $GITHUB_ENV
 
       - name: Build Signed Release APK
         run: |
