@@ -3,18 +3,11 @@ import { Link, Navigate } from 'react-router-dom';
 import { Eye, EyeOff, KeyRound, Mail } from 'lucide-react';
 import { useAuth } from './authStore';
 import { AuthShell, btnCls, inputCls } from './AuthShell';
-import type { UserRole } from '@/types/models';
-
-const PARTNERS = [
-  { role: 'me' as UserRole, name: 'Primary User', email: 'gnPrimary User636@gmail.com', emoji: '🖤' },
-  { role: 'partner' as UserRole, name: 'Partner', email: 'mamathakp9481@gmail.com', emoji: '🌸' },
-];
 
 export default function LoginPage() {
   const { session, signIn, signInWithOtp, verifyOtp } = useAuth();
-  const [selectedPartner, setSelectedPartner] = useState<'me' | 'partner'>('me');
   const [authMode, setAuthMode] = useState<'password' | 'otp'>('password');
-  const [email, setEmail] = useState('gnPrimary User636@gmail.com');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [otpToken, setOtpToken] = useState('');
@@ -24,15 +17,6 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   if (session) return <Navigate to="/" replace />;
-
-  function handleSelectPartner(p: (typeof PARTNERS)[number]) {
-    setSelectedPartner(p.role);
-    setEmail(p.email);
-    setError(null);
-    setSuccess(null);
-    setOtpSent(false);
-    setOtpToken('');
-  }
 
   async function handlePasswordSubmit(e: FormEvent) {
     e.preventDefault();
@@ -68,33 +52,8 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthShell title="ONLYUS" subtitle="Just the two of us.">
+    <AuthShell title="ONLYUS" subtitle="Sign in to your private space for two.">
       <div className="space-y-4">
-        {/* Partner Select Pills */}
-        <div className="grid grid-cols-2 gap-2">
-          {PARTNERS.map((p) => {
-            const isSel = selectedPartner === p.role;
-            return (
-              <button
-                key={p.role}
-                type="button"
-                onClick={() => handleSelectPartner(p)}
-                className={`p-2.5 rounded-2xl flex items-center gap-2 border text-left transition-all ${
-                  isSel
-                    ? 'bg-white/15 border-rose-glow shadow-glow-pink'
-                    : 'glass border-white/10 hover:border-white/20'
-                }`}
-              >
-                <span className="text-xl">{p.emoji}</span>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold">{p.name}</div>
-                  <div className="text-[10px] text-white/60 truncate">{p.email.split('@')[0]}</div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
         {/* Tab Selector */}
         <div className="grid grid-cols-2 p-1 rounded-xl bg-white/5 border border-white/10 text-xs font-medium">
           <button
@@ -161,21 +120,14 @@ export default function LoginPage() {
               </button>
             </div>
 
-            <div className="flex items-center justify-between text-[11px]">
-              <button
-                type="button"
-                onClick={() => setPassword('REMOVED_CREDENTIAL')}
-                className="text-rose-glow hover:underline"
-              >
-                Use Default Password
-              </button>
+            <div className="flex items-center justify-end text-[11px]">
               <Link to="/forgot" className="text-white/60 hover:text-white">
                 Forgot password?
               </Link>
             </div>
 
             <button className={btnCls} disabled={busy}>
-              {busy ? 'Signing in…' : `Sign in as ${PARTNERS.find((p) => p.role === selectedPartner)?.name}`}
+              {busy ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
         )}

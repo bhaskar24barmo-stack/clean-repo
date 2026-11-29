@@ -88,6 +88,10 @@ const DEFAULT_SETTINGS: AppSettings = {
   reducedMotionOverride: false,
 };
 
+function createPairCode() {
+  return `ONLYUS-${crypto.randomUUID().replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+}
+
 function loadInitial(): PersistedSlice {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -99,24 +103,24 @@ function loadInitial(): PersistedSlice {
           ...DEMO_PROFILES.me,
           ...loadedProfiles.me,
           avatar_path:
-            loadedProfiles.me?.avatar_path && !loadedProfiles.me.avatar_path.endsWith('.jpg')
+            loadedProfiles.me?.avatar_path && !loadedProfiles.me.avatar_path.startsWith('/avatars/')
               ? loadedProfiles.me.avatar_path
-              : '/avatars/Primary User.png',
+              : null,
         },
         partner: {
           ...DEMO_PROFILES.partner,
           ...loadedProfiles.partner,
           avatar_path:
-            loadedProfiles.partner?.avatar_path && !loadedProfiles.partner.avatar_path.endsWith('.jpg')
+            loadedProfiles.partner?.avatar_path && !loadedProfiles.partner.avatar_path.startsWith('/avatars/')
               ? loadedProfiles.partner.avatar_path
-              : '/avatars/Partner.png',
+              : null,
         },
       };
 
       return {
         currentUserRole: parsed.currentUserRole ?? null,
         onboarded: parsed.onboarded ?? false,
-        pairCode: parsed.pairCode ?? 'ONLYUS-SETUP',
+        pairCode: parsed.pairCode ?? createPairCode(),
         profiles: resolvedProfiles,
         messages: parsed.messages ?? DEMO_MESSAGES,
         calls: parsed.calls ?? DEMO_CALLS,
@@ -134,7 +138,7 @@ function loadInitial(): PersistedSlice {
   return {
     currentUserRole: null,
     onboarded: false,
-    pairCode: 'ONLYUS-SETUP',
+    pairCode: createPairCode(),
     profiles: DEMO_PROFILES,
     messages: DEMO_MESSAGES,
     calls: DEMO_CALLS,
@@ -319,7 +323,8 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     setPairCode(code) {
-      const normalized = code.trim().toUpperCase() || 'ONLYUS-SETUP';
+      const normalized = code.trim().toUpperCase();
+      if (!normalized) return;
       set({ pairCode: normalized });
       sync({ pairCode: normalized });
     },

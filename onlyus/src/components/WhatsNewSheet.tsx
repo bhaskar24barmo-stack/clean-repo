@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   Calendar,
   Heart,
@@ -53,26 +53,24 @@ interface WhatsNewSheetProps {
 }
 
 export default function WhatsNewSheet({ forceOpen, onClose }: WhatsNewSheetProps) {
-  const [isOpen, setIsOpen] = useState(false);
-
-  useEffect(() => {
-    if (forceOpen) {
-      setIsOpen(true);
-      return;
+  const [dismissed, setDismissed] = useState(false);
+  const [hasSeen, setHasSeen] = useState(() => {
+    try {
+      return localStorage.getItem(SEEN_V2_KEY) === 'true';
+    } catch {
+      return true;
     }
-    const seen = localStorage.getItem(SEEN_V2_KEY);
-    if (!seen) {
-      setIsOpen(true);
-    }
-  }, [forceOpen]);
+  });
+  const isOpen = Boolean(forceOpen) || (!hasSeen && !dismissed);
 
   const handleDismiss = () => {
     try {
       localStorage.setItem(SEEN_V2_KEY, 'true');
+      setHasSeen(true);
     } catch (err) {
       console.warn('Could not persist seen status:', err);
     }
-    setIsOpen(false);
+    setDismissed(true);
     onClose?.();
   };
 

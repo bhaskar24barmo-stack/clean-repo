@@ -149,7 +149,7 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
           onClick={switchRole}
           className="px-3 py-1.5 rounded-full glass text-xs flex items-center gap-1.5 text-rose-soft shrink-0 whitespace-nowrap"
         >
-          <ArrowLeftRight className="h-3.5 w-3.5" /> Switch to {role === 'me' ? 'Partner' : 'Primary User'}
+          <ArrowLeftRight className="h-3.5 w-3.5" /> Switch to {profiles[role === 'me' ? 'partner' : 'me'].display_name}
         </button>
       </div>
 
@@ -239,17 +239,15 @@ export default function ProfilePage({ onOpenNotifications }: { onOpenNotificatio
               <button
                 type="button"
                 onClick={() =>
-                  updateProfile(role, {
-                    avatar_path: role === 'me' ? '/avatars/Primary User.png' : '/avatars/Partner.png',
-                  })
+                  updateProfile(role, { avatar_path: null })
                 }
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                  me.avatar_path?.includes(role === 'me' ? 'Primary User' : 'Partner')
+                  !me.avatar_path
                     ? 'bg-love-gradient text-white shadow-glow-pink'
                     : 'bg-white/10 hover:bg-white/15 text-white/90 border border-white/15'
                 }`}
               >
-                <Sparkles className="h-3.5 w-3.5 text-rose-soft" /> 3D Avatar
+                <Sparkles className="h-3.5 w-3.5 text-rose-soft" /> Emoji Avatar
               </button>
               <button
                 type="button"

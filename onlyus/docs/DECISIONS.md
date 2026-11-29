@@ -6,7 +6,7 @@ This log records key technical decisions made during Phases 3–11 (decision, re
 
 ## 1. Additive Migration `0006_master_hardening_and_couple.sql`
 - **Decision:** Keep existing migrations `0001` through `0005` untouched and add all new hardening triggers, RPCs, and couple tables in `0006_master_hardening_and_couple.sql`.
-- **Reason:** Migrations `0001`–`0005` are already applied to the live Supabase project (`kxnmyfikfozlnlurdmgu`). Modifying historical migrations causes schema drift.
+- **Reason:** Historical migrations may already be applied to a self-hosted database. Modifying them can cause schema drift; add a new ordered migration for future changes.
 - **Alternative:** Resetting the database and rewriting `0003` — rejected to preserve live data and migration history.
 
 ## 2. Hybrid WebRTC + LiveKit Calling Architecture

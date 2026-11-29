@@ -1,27 +1,26 @@
 # ONLYUS — Roadmap & Status
 
-## Completed
-- [x] Phase 1: Core schema, 2-user triggers, and PWA shell
-- [x] Phase 2 Hardening (`0003_phase2_hardening_and_phase3.sql`):
-  - `guard_message_update()` trigger blocking receipt/pin/sender tampering
-  - `mark_messages_read` and `toggle_message_pin` `SECURITY DEFINER` RPCs
-  - Live device revocation subscription in `AuthGate` + `devices.ts`
-  - `LockGate` unmounts protected children when locked
-  - Honest local-only biometric labeling in `SecuritySettings.tsx`
-  - MIME & size validation in `src/services/mediaStorage.ts`
-- [x] Phase 3 Chat & Media:
-  - `src/services/chatSync.ts` (Realtime `postgres_changes` + pagination)
-  - `src/services/presence.ts` (Pairing Code scoped Supabase Presence + Broadcast)
-  - Disappearing message options (`Off`, `24h`, `7d`, `30d`)
-- [x] Phase 4 Calls, Memories, Notifications & Couple ("Us"):
-  - `0004_phase4_calls_memories_couple.sql` (`memory_albums`, `notifications`, `shared_notes`, `important_dates`, `daily_questions`, `daily_answers` + RLS)
-  - `src/services/webrtc.ts` (`createSupabaseSignaling`, configurable STUN/TURN, ICE restart)
-  - `src/features/us/UsPage.tsx` (Our Days Together Y/M/D, Important Dates, Shared Notes, Daily Question, Love Notes)
-  - `MemoriesPage.tsx` (Stories, On This Day, Search, Newest/Oldest Sort, Bucket List, Date Night Roulette)
-  - `BottomNav.tsx` 6-section navigation (`Chats`, `Calls`, `Camera`, `Memories`, `Us`, `Profile`)
-  - `ProfilePage.tsx` 6 chat themes (Midnight Purple, Rose Pink, Ocean Blue, AMOLED Black, Sunset, Lavender Dream)
+## Implemented in the repository
 
-## Remaining External Infrastructure
-- [ ] Configure `VITE_TURN_URL` / `VITE_TURN_USERNAME` / `VITE_TURN_CREDENTIAL` (or `turn-credentials` Edge Function) for NAT-traversed WebRTC calls
-- [ ] Configure VAPID keys + `injectManifest` Service Worker (`src/sw.ts`) + `send-push` Edge Function for background Web Push
-- [ ] Schedule `cleanup-expired` Edge Function via `pg_cron` for server-side media purge
+- Invite-only two-account authentication, password recovery, device/session controls, local PIN lock, and RLS-protected Supabase data.
+- Private real-time chat with reactions, receipts, message search, offline outbox, pagination, media handling, and disappearing-message support.
+- Voice/video call flows, WebRTC signaling, optional LiveKit integration, call UI, and Android Capacitor shell.
+- Shared memories, albums, favorites, date-based views, journal entries, shared notes, date planning, countdowns, bucket list, daily questions, mood check-ins, and relationship milestones.
+- PWA install flow, notification center, theme settings, backup/export utilities, and an Android build workflow.
+- Contributor onboarding, security-reporting guidance, and test/lint/build checks.
+
+## Before each deployment
+
+- Create a separate Supabase project for the couple, review and apply migrations in order, configure the two approved accounts, keep storage private, and validate RLS tests.
+- Configure a primary profile email using `VITE_PRIMARY_USER_EMAIL` on each deployment so the two account roles remain consistent across devices.
+- Configure Auth SMTP and redirect URLs for the deployment's own domain.
+- Set up TURN credentials for dependable calls on restrictive mobile/NAT networks, or use a separately configured LiveKit service.
+- Configure VAPID keys and provider credentials only if using web/Android push. Review and schedule cleanup/reminder Edge Functions only when required.
+- Test and monitor the deployed build with two approved test accounts before inviting users.
+
+## Open-source readiness
+
+- [ ] Maintainer selects and adds a license. Until then, this public repository has no license and does not grant reuse or distribution rights.
+- [ ] Replace remaining original-couple branding/artwork in the app shell with neutral, redistributable defaults and verify all asset licenses.
+- [ ] Add integration tests for two approved users, rejected unapproved users, and privacy boundaries for each shared/private table.
+- [ ] Document supported browser/Android versions and tested deployment configuration.

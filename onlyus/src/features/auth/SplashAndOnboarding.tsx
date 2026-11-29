@@ -4,16 +4,12 @@ import { useEffect, useState } from 'react';
 import FloatingHearts from '@/components/FloatingHearts';
 import { useAuth } from '@/features/auth/authStore';
 import { useAppStore } from '@/stores/useAppStore';
+import { resolveProfileRole } from '@/services/profileRole';
 import type { UserRole } from '@/types/models';
 
 type Stage = 'splash' | 'welcome' | 'login' | 'setup' | 'permissions';
 
 const ACCENT_COLORS = ['#ff4d8d', '#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b', '#f43f5e'];
-
-const PARTNER_EMAILS: Record<UserRole, string> = {
-  me: 'gnPrimary User636@gmail.com',
-  partner: 'mamathakp9481@gmail.com',
-};
 
 export default function SplashAndOnboarding() {
   const {
@@ -36,7 +32,7 @@ export default function SplashAndOnboarding() {
 
   const [selectedRole, setSelectedRole] = useState<UserRole>(currentUserRole ?? 'me');
   const [authMode, setAuthMode] = useState<'password' | 'otp'>('password');
-  const [emailInput, setEmailInput] = useState(PARTNER_EMAILS.me);
+  const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [otpToken, setOtpToken] = useState('');
@@ -67,7 +63,6 @@ export default function SplashAndOnboarding() {
 
   function handleSelectRolePill(role: UserRole) {
     setSelectedRole(role);
-    setEmailInput(PARTNER_EMAILS[role]);
     setAuthError(null);
     setAuthSuccess(null);
     setOtpSent(false);
@@ -97,7 +92,7 @@ export default function SplashAndOnboarding() {
     if (err) {
       setAuthError(err);
     } else {
-      const role: UserRole = emailInput.toLowerCase().includes('gnPrimary User') ? 'me' : 'partner';
+      const role = resolveProfileRole(emailInput);
       handleSelectProfile(role);
     }
   }
@@ -129,7 +124,7 @@ export default function SplashAndOnboarding() {
     if (!res.ok) {
       setAuthError(res.error ?? 'Invalid or expired code.');
     } else {
-      const role: UserRole = emailInput.toLowerCase().includes('gnPrimary User') ? 'me' : 'partner';
+      const role = resolveProfileRole(emailInput);
       handleSelectProfile(role);
     }
   }
@@ -266,7 +261,7 @@ export default function SplashAndOnboarding() {
                     <div className="min-w-0">
                       <div className="font-semibold text-sm truncate">{p.display_name}</div>
                       <div className="text-[10px] text-white/60 truncate">
-                        {role === 'me' ? 'Primary User' : 'Partner'}
+                        {role === 'me' ? 'Primary profile' : 'Partner profile'}
                       </div>
                     </div>
                   </button>
@@ -323,16 +318,7 @@ export default function SplashAndOnboarding() {
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[11px] text-white/60">Password</label>
-                    <button
-                      type="button"
-                      onClick={() => setPasswordInput('REMOVED_CREDENTIAL')}
-                      className="text-[10px] text-rose-glow hover:underline"
-                    >
-                      Use Default Password
-                    </button>
-                  </div>
+                  <label className="block text-[11px] text-white/60 mb-1">Password</label>
                   <div className="relative">
                     <input
                       type={showPassword ? 'text' : 'password'}

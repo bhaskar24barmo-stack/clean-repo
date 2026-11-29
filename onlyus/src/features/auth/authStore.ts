@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { useAppStore } from '@/stores/useAppStore';
-import type { UserRole } from '@/types/models';
+import { resolveProfileRole } from '@/services/profileRole';
 
 interface AuthState {
   session: Session | null;
@@ -29,8 +29,7 @@ function backoff() {
 
 function syncAppStoreUser(session: Session | null) {
   if (session?.user?.email) {
-    const email = session.user.email.toLowerCase();
-    const role: UserRole = email.includes('gnPrimary User') ? 'me' : 'partner';
+    const role = resolveProfileRole(session.user.email, session.user.user_metadata);
     useAppStore.getState().signInAsRole(role);
     useAppStore.getState().completeOnboarding();
   }

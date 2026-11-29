@@ -52,12 +52,13 @@ export class OpenPresenceClient {
     onIncomingMessage?: (msg: Message) => void
   ) {
     this.role = role;
-    this.roomCode = (roomCode || 'ONLYUS-SETUP').trim().toUpperCase();
+    this.roomCode = roomCode.trim().toUpperCase();
     this.onPartnerUpdate = onPartnerUpdate;
     this.onIncomingMessage = onIncomingMessage;
   }
 
   start(inChat = true): void {
+    if (!this.roomCode) return;
     const partnerRole: UserRole = this.role === 'me' ? 'partner' : 'me';
     const topic = `onlyus-room-${this.roomCode}`;
 

@@ -1,4 +1,4 @@
-name: Android Signed APK Release
+name: Android APK Release
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: onlyus/package-lock.json
 
@@ -35,53 +35,57 @@ jobs:
           npm run typecheck
           npm run build
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://your-project.supabase.co' }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'your-publishable-key' }}
-          VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY || 'REDACTED_PUBLIC_VAPID_KEY' }}
-          VITE_LIVEKIT_URL: ${{ secrets.VITE_LIVEKIT_URL || 'wss://your-livekit-host.livekit.cloud' }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_PRIMARY_USER_EMAIL: ${{ secrets.VITE_PRIMARY_USER_EMAIL }}
+          VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
+          VITE_LIVEKIT_URL: ${{ secrets.VITE_LIVEKIT_URL }}
 
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Decode google-services.json and keystore
+      - name: Configure release signing
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ONLYUS_KEYSTORE_BASE64: ${{ secrets.ONLYUS_KEYSTORE_BASE64 }}
+          ONLYUS_KEYSTORE_PASSWORD: ${{ secrets.ONLYUS_KEYSTORE_PASSWORD }}
+          ONLYUS_KEY_ALIAS: ${{ secrets.ONLYUS_KEY_ALIAS }}
+          ONLYUS_KEY_PASSWORD: ${{ secrets.ONLYUS_KEY_PASSWORD }}
         run: |
-          if [ -n "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" ]; then
-            echo "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 -d > android/app/google-services.json
+          set -euo pipefail
+          for name in ONLYUS_KEYSTORE_BASE64 ONLYUS_KEYSTORE_PASSWORD ONLYUS_KEY_ALIAS ONLYUS_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required GitHub Actions secret: ${name}" >&2
+              exit 1
+            fi
+          done
+          printf '%s' "$ONLYUS_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+          if [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
           fi
-          if [ -f "android/app/release.keystore" ]; then
-            echo "Using repository release.keystore"
-          elif [ -n "${{ secrets.ONLYUS_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.ONLYUS_KEYSTORE_BASE64 }}" | base64 -d > android/app/release.keystore
-          else
-            echo "Decoding permanent project release.keystore"
-            echo "REDACTED_PRIVATE_SIGNING_MATERIAL" | base64 -d > android/app/release.keystore
-          fi
-          echo "ONLYUS_KEYSTORE_PASSWORD=REDACTED_SIGNING_PASSWORD" >> $GITHUB_ENV
-          echo "ONLYUS_KEY_ALIAS=onlyus" >> $GITHUB_ENV
-          echo "ONLYUS_KEY_PASSWORD=REDACTED_SIGNING_PASSWORD" >> $GITHUB_ENV
+          {
+            echo "ONLYUS_KEYSTORE_PATH=$GITHUB_WORKSPACE/onlyus/android/app/release.keystore"
+            echo "ONLYUS_KEYSTORE_PASSWORD=$ONLYUS_KEYSTORE_PASSWORD"
+            echo "ONLYUS_KEY_ALIAS=$ONLYUS_KEY_ALIAS"
+            echo "ONLYUS_KEY_PASSWORD=$ONLYUS_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
-      - name: Build Signed Release APK
+      - name: Build signed release APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease
-        env:
-          ONLYUS_KEYSTORE_PATH: release.keystore
-          ONLYUS_KEYSTORE_PASSWORD: ${{ secrets.ONLYUS_KEYSTORE_PASSWORD || env.ONLYUS_KEYSTORE_PASSWORD }}
-          ONLYUS_KEY_ALIAS: ${{ secrets.ONLYUS_KEY_ALIAS || env.ONLYUS_KEY_ALIAS }}
-          ONLYUS_KEY_PASSWORD: ${{ secrets.ONLYUS_KEY_PASSWORD || env.ONLYUS_KEY_PASSWORD }}
 
-      - name: Package APK & SHA-256 checksum
+      - name: Package APK and SHA-256 checksum
         run: |
           mkdir -p dist-apk
-          TAG=${GITHUB_REF_NAME:-v1.0.1}
+          TAG=${GITHUB_REF_NAME:-manual-build}
           APK_FILE=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
           if [ -z "$APK_FILE" ]; then
-            echo "No APK found in build outputs!"
+            echo "No APK found in build outputs!" >&2
             find android/app/build/outputs/ -type f
             exit 1
           fi
-          echo "Found APK: $APK_FILE"
           cp "$APK_FILE" "dist-apk/ONLYUS-${TAG}.apk"
           sha256sum "dist-apk/ONLYUS-${TAG}.apk" > "dist-apk/ONLYUS-${TAG}.apk.sha256"
 
