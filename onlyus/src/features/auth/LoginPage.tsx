@@ -5,9 +5,11 @@ import { useAuth } from './authStore';
 import { AuthShell, btnCls, inputCls } from './AuthShell';
 
 export default function LoginPage() {
-  const { session, signIn, signInWithOtp, verifyOtp } = useAuth();
+  const { session, signIn, signUp, signInWithOtp, verifyOtp } = useAuth();
   const [authMode, setAuthMode] = useState<'password' | 'otp'>('password');
+  const [creatingAccount, setCreatingAccount] = useState(false);
   const [email, setEmail] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [otpToken, setOtpToken] = useState('');
@@ -23,6 +25,13 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     setSuccess(null);
+    if (creatingAccount) {
+      const result = await signUp(email, password, displayName);
+      setBusy(false);
+      if (!result.ok) setError(result.error ?? 'Could not create account.');
+      else setSuccess(result.session ? 'Your account is ready.' : 'Account created. Check your email and follow the verification link before signing in.');
+      return;
+    }
     const err = await signIn(email, password);
     setBusy(false);
     if (err) setError(err);
@@ -54,6 +63,11 @@ export default function LoginPage() {
   return (
     <AuthShell title="ONLYUS" subtitle="Sign in to your private space for two.">
       <div className="space-y-4">
+        <div className="grid grid-cols-2 p-1 rounded-xl bg-white/5 border border-white/10 text-xs font-medium" aria-label="Choose account action">
+          <button type="button" onClick={() => { setCreatingAccount(false); setAuthMode('password'); setError(null); setSuccess(null); }} aria-pressed={!creatingAccount && authMode === 'password'} className={`py-2 rounded-lg transition-colors ${!creatingAccount && authMode === 'password' ? 'bg-love-gradient text-white font-semibold' : 'text-white/60'}`}>Sign in</button>
+          <button type="button" onClick={() => { setCreatingAccount(true); setAuthMode('password'); setError(null); setSuccess(null); }} aria-pressed={creatingAccount} className={`py-2 rounded-lg transition-colors ${creatingAccount ? 'bg-love-gradient text-white font-semibold' : 'text-white/60'}`}>Create account</button>
+        </div>
+
         {/* Tab Selector */}
         <div className="grid grid-cols-2 p-1 rounded-xl bg-white/5 border border-white/10 text-xs font-medium">
           <button
@@ -91,6 +105,7 @@ export default function LoginPage() {
         {/* Password Mode */}
         {authMode === 'password' && (
           <form onSubmit={handlePasswordSubmit} className="space-y-3">
+            {creatingAccount && <input className={inputCls} type="text" autoComplete="name" placeholder="Your name" value={displayName} onChange={e => setDisplayName(e.target.value)} required />}
             <input
               className={inputCls}
               type="email"
@@ -104,8 +119,9 @@ export default function LoginPage() {
               <input
                 className={`${inputCls} pr-10`}
                 type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
+                autoComplete={creatingAccount ? 'new-password' : 'current-password'}
                 placeholder="Password"
+                minLength={creatingAccount ? 12 : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -120,15 +136,16 @@ export default function LoginPage() {
               </button>
             </div>
 
-            <div className="flex items-center justify-end text-[11px]">
+            {!creatingAccount && <div className="flex items-center justify-end text-[11px]">
               <Link to="/forgot" className="text-white/60 hover:text-white">
                 Forgot password?
               </Link>
-            </div>
+            </div>}
 
             <button className={btnCls} disabled={busy}>
-              {busy ? 'Signing in…' : 'Sign in'}
+              {busy ? (creatingAccount ? 'Creating account…' : 'Signing in…') : (creatingAccount ? 'Create account' : 'Sign in')}
             </button>
+            {creatingAccount && <p className="text-center text-xs text-white/50">Use at least 12 characters. You may need to verify your email before signing in.</p>}
           </form>
         )}
 

@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CONVERSATION_ID } from '@/data/demoData';
+
 import { uploadPrivateMedia } from '@/services/mediaStorage';
 import { enqueueOutbox, flushOutbox } from '@/features/chat/outbox';
 import { sendOutboxMessageToSupabase } from '@/services/chatSync';
@@ -34,6 +34,7 @@ const FILTERS = [
 ];
 
 export default function CameraPage() {
+  const activeConversationId = useAppStore((state) => state.conversationId ?? 'c09e5a25-d817-4563-9d92-25928d999b76');
   const navigate = useNavigate();
   const { sendMessage, addMemory, currentUserRole, profiles } = useAppStore();
   const role = currentUserRole ?? 'me';
@@ -300,14 +301,14 @@ export default function CameraPage() {
             void (async () => {
               try {
                 const res = await uploadPrivateMedia({
-                  conversationId: CONVERSATION_ID,
+                  conversationId: activeConversationId,
                   ownerId: me.id,
                   file: blob,
                 });
                 const permanentUrl = 'signedUrl' in res ? res.signedUrl : finalUrl;
                 await enqueueOutbox({
                   client_id: clientId,
-                  conversation_id: CONVERSATION_ID,
+                  conversation_id: activeConversationId,
                   sender_id: me.id,
                   kind: 'image',
                   body: caption.trim() || null,
@@ -345,14 +346,14 @@ export default function CameraPage() {
           const resp = await fetch(preview.url);
           const blob = await resp.blob();
           const res = await uploadPrivateMedia({
-            conversationId: CONVERSATION_ID,
+            conversationId: activeConversationId,
             ownerId: me.id,
             file: blob,
           });
           const permanentUrl = 'signedUrl' in res ? res.signedUrl : preview.url;
           await enqueueOutbox({
             client_id: clientId,
-            conversation_id: CONVERSATION_ID,
+            conversation_id: activeConversationId,
             sender_id: me.id,
             kind: 'video',
             body: caption.trim() || null,

@@ -8,6 +8,8 @@ import InstallAppBar from '@/components/InstallAppBar';
 import NetworkStatusPill from '@/components/NetworkStatusPill';
 import PageTransition from '@/components/PageTransition';
 import { useAuth } from '@/features/auth/authStore';
+import { getCurrentCouple } from '@/features/couple/coupleService';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import SplashAndOnboarding from '@/features/auth/SplashAndOnboarding';
 import LockGate from '@/features/lock/LockGate';
 import MediaViewerModal from '@/features/media/MediaViewerModal';
@@ -22,13 +24,14 @@ import {
   triggerDeviceNotification,
   triggerHeartbeatHaptic,
 } from '@/services/notifications';
-import { CONVERSATION_ID } from '@/data/demoData';
+
 import { supabase } from '@/lib/supabase';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { applyThemeToDocument } from '@/design-system/tokens';
 import { useAppStore } from '@/stores/useAppStore';
 
 const ActiveCallOverlay = lazy(() => import('@/features/calls/ActiveCallOverlay'));
+const CoupleSetupPage = lazy(() => import('@/features/couple/CoupleSetupPage'));
 
 const HomePage = lazy(() => import('@/features/couple/HomePage'));
 const ChatPage = lazy(() => import('@/features/chat/ChatPage'));
@@ -96,7 +99,13 @@ function AppRoutes({ onOpenNotifications }: { onOpenNotifications: () => void })
 }
 
 export default function App() {
-  const { currentUserRole, onboarded, pairCode, settings } = useAppStore();
+  const { currentUserRole, onboarded, pairCode, settings, conversationId, setConversationId } = useAppStore();
+  const { ready: authReady, user } = useAuth();
+  const userId = user?.id ?? null;
+  const [membershipReady, setMembershipReady] = useState(!isSupabaseConfigured);
+  const [memberCount, setMemberCount] = useState(0);
+  const [membershipForUser, setMembershipForUser] = useState<string | null>(null);
+  const [couple, setCouple] = useState<Awaited<ReturnType<typeof getCurrentCouple>>>(null);
   const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
@@ -120,7 +129,11 @@ export default function App() {
   }, [settings.themeMode]);
 
   useEffect(() => {
-    useAuth.getState().init();
+    const invite = new URLSearchParams(window.location.search).get('invite');
+    if (invite && /^[0-9a-fA-F]{64}$/.test(invite)) {
+      window.sessionStorage.setItem('onlyus.pendingInvite', invite);
+    }
+    const dispose = useAuth.getState().init();
     void initNotificationChannel();
     void SplashScreen.hide().catch(() => {});
     initNotificationActionListeners((route) => {
@@ -128,22 +141,39 @@ export default function App() {
         window.location.assign(route);
       }
     });
+    return dispose;
   }, []);
 
   useEffect(() => {
-    if (!currentUserRole || !onboarded || !supabase) return;
+    if (!isSupabaseConfigured || !authReady) return;
+    let active = true;
+    if (!userId) return;
+    void getCurrentCouple().then((couple) => {
+      if (!active) return;
+      setCouple(couple);
+      setConversationId(couple?.conversationId ?? null);
+      setMemberCount(couple?.memberCount ?? 0);
+      if (couple) useAppStore.getState().bindCoupleUsers(couple.userId, couple.partnerUserId);
+      setMembershipForUser(userId);
+      setMembershipReady(true);
+    }).catch((error) => { console.warn('Could not load couple membership:', error); if (active) { setConversationId(null); setCouple(null); setMemberCount(0); setMembershipForUser(userId); setMembershipReady(true); } });
+    return () => { active = false; };
+  }, [authReady, userId, setConversationId]);
+
+  useEffect(() => {
+    if (!currentUserRole || !onboarded || !supabase || !conversationId) return;
     const myId = useAppStore.getState().profiles[currentUserRole].id;
     const partner = useAppStore.getState().profiles[currentUserRole === 'me' ? 'partner' : 'me'];
 
     const ch = supabase
-      .channel(`app-messages-${CONVERSATION_ID}`)
+      .channel(`app-messages-${conversationId}`)
       .on(
         'postgres_changes',
         {
           event: 'INSERT',
           schema: 'public',
           table: 'messages',
-          filter: `conversation_id=eq.${CONVERSATION_ID}`,
+          filter: `conversation_id=eq.${conversationId}`,
         },
         (payload) => {
           const row = payload.new as Record<string, unknown>;
@@ -177,11 +207,11 @@ export default function App() {
     return () => {
       void ch.unsubscribe();
     };
-  }, [currentUserRole, onboarded]);
+  }, [currentUserRole, onboarded, conversationId]);
 
   useEffect(() => {
     if (!currentUserRole || !onboarded) return;
-    return subscribeCallSignals(pairCode, currentUserRole, (signal) => {
+    return subscribeCallSignals(conversationId ?? pairCode, currentUserRole, (signal) => {
       const state = useAppStore.getState();
       const partner = state.profiles[currentUserRole === 'me' ? 'partner' : 'me'];
 
@@ -215,7 +245,7 @@ export default function App() {
         }
       }
     });
-  }, [currentUserRole, onboarded, pairCode]);
+  }, [currentUserRole, onboarded, pairCode, conversationId]);
 
   const wallpaperBg =
     settings.wallpaper === 'nebula'
@@ -231,7 +261,20 @@ export default function App() {
           <div
             className={`relative h-full w-full max-w-[430px] md:h-[min(900px,calc(100dvh-1.5rem))] md:rounded-[40px] md:border md:border-[var(--glass-border)] md:shadow-[0_28px_90px_rgba(0,0,0,0.85)] overflow-hidden md:transform-gpu ${wallpaperBg}`}
           >
-            {!currentUserRole || !onboarded ? (
+            {isSupabaseConfigured && (!authReady || (user && (!membershipReady || membershipForUser !== user.id))) ? (
+              <RouteLoader />
+            ) : isSupabaseConfigured && !user ? (
+              <Suspense fallback={<RouteLoader />}><LoginPage /></Suspense>
+            ) : isSupabaseConfigured && (!conversationId || memberCount < 2) ? (
+              <Suspense fallback={<RouteLoader />}><CoupleSetupPage couple={couple} onConnected={(id) => {
+                setConversationId(id);
+                void getCurrentCouple().then((latest) => {
+                  setCouple(latest);
+                  setMemberCount(latest?.memberCount ?? 0);
+                  if (latest) useAppStore.getState().bindCoupleUsers(latest.userId, latest.partnerUserId);
+                });
+              }} /></Suspense>
+            ) : !currentUserRole || !onboarded ? (
               <SplashAndOnboarding />
             ) : (
               <LockGate>

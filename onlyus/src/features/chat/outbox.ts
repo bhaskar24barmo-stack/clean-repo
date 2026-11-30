@@ -69,6 +69,11 @@ export async function removeOutboxItem(clientId: string): Promise<void> {
   await db.delete(STORE_NAME, clientId);
 }
 
+export async function clearOutbox(): Promise<void> {
+  const db = await getDb();
+  await db.clear(STORE_NAME);
+}
+
 export async function retryOutboxItem(
   clientId: string,
   sendFn: (item: OutboxItem) => Promise<{ ok: boolean; error?: string }>

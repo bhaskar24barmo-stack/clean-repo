@@ -24,7 +24,7 @@ import WhatsNewSheet from '@/components/WhatsNewSheet';
 import TiltCard from '@/components/TiltCard';
 import { Button } from '@/design-system/Button';
 import { COPY } from '@/copy';
-import { CONVERSATION_ID } from '@/data/demoData';
+
 import { t } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 import { fetchPartnerBatteryStatus, publishMyBatteryStatus } from '@/services/deviceCare';
@@ -41,6 +41,7 @@ const MOOD_CHOICES = [
 ];
 
 export default function HomePage() {
+  const activeConversationId = useAppStore((state) => state.conversationId ?? 'c09e5a25-d817-4563-9d92-25928d999b76');
   const navigate = useNavigate();
   const {
     currentUserRole,
@@ -104,7 +105,7 @@ export default function HomePage() {
       clearInterval(interval);
       if (supabase && presenceChan) void supabase.removeChannel(presenceChan);
     };
-  }, [me.id, partner.id]);
+  }, [me.id, partner.id, activeConversationId]);
 
   // Sync Daily Answers with Supabase
   useEffect(() => {
@@ -117,7 +118,7 @@ export default function HomePage() {
         const { data } = await supabase
           .from('daily_answers')
           .select('*')
-          .eq('conversation_id', CONVERSATION_ID)
+          .eq('conversation_id', activeConversationId)
           .eq('answer_date', todayStr);
 
         if (data && mounted) {
@@ -138,7 +139,7 @@ export default function HomePage() {
           .channel(`realtime-answers-home`)
           .on(
             'postgres_changes',
-            { event: '*', schema: 'public', table: 'daily_answers', filter: `conversation_id=eq.${CONVERSATION_ID}` },
+            { event: '*', schema: 'public', table: 'daily_answers', filter: `conversation_id=eq.${activeConversationId}` },
             () => {
               void fetchDailyAnswers();
             }
@@ -150,7 +151,7 @@ export default function HomePage() {
       mounted = false;
       if (supabase && answersChan) void supabase.removeChannel(answersChan);
     };
-  }, [me.id, partner.id, updateWorld]);
+  }, [me.id, partner.id, updateWorld, activeConversationId]);
 
   const daysTogether = useMemo(() => {
     const start = new Date(world.anniversaryDate || new Date(nowMs).toISOString().slice(0, 10));
@@ -208,7 +209,7 @@ export default function HomePage() {
       try {
         await supabase.from('daily_answers').insert({
           id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `da-${Date.now()}`,
-          conversation_id: CONVERSATION_ID,
+          conversation_id: activeConversationId,
           question_id: '4a28983c-da6f-4ffd-a948-decab3ce394f',
           user_id: me.id,
           answer: txt,

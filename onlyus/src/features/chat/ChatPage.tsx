@@ -37,7 +37,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CONVERSATION_ID, STICKER_CATALOG } from '@/data/demoData';
+import { STICKER_CATALOG } from '@/data/demoData';
 import { uploadPrivateMedia } from '@/services/mediaStorage';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import AvatarBubble from '@/components/AvatarBubble';
@@ -94,6 +94,7 @@ function formatDayLabel(iso: string) {
 }
 
 export default function ChatPage({ onOpenNotifications }: { onOpenNotifications: () => void }) {
+  const activeConversationId = useAppStore((state) => state.conversationId);
   const navigate = useNavigate();
   const {
     currentUserRole,
@@ -182,7 +183,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     return () => {
       window.removeEventListener('online', handleOnline);
     };
-  }, [me.id, syncRemoteMessages]);
+  }, [me.id, syncRemoteMessages, activeConversationId]);
 
   useEffect(() => {
     if (settings.readReceipts) markAllRead();
@@ -191,7 +192,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
   useEffect(() => {
     const client = new OpenPresenceClient(
       role,
-      pairCode,
+      activeConversationId ?? pairCode,
       (snap) => {
         updateProfile(partnerRole, {
           online: snap.online,
@@ -209,7 +210,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
       client.stop();
       presenceRef.current = null;
     };
-  }, [role, partnerRole, pairCode, updateProfile, receiveLiveMessage]);
+  }, [role, partnerRole, pairCode, activeConversationId, updateProfile, receiveLiveMessage]);
 
   const lastBroadcastedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -288,7 +289,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
       void (async () => {
         try {
           const res = await uploadPrivateMedia({
-            conversationId: CONVERSATION_ID,
+            conversationId: (activeConversationId ?? 'c09e5a25-d817-4563-9d92-25928d999b76'),
             ownerId: me.id,
             file: attach.file,
           });
@@ -297,7 +298,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
 
           await enqueueOutbox({
             client_id: clientId,
-            conversation_id: CONVERSATION_ID,
+            conversation_id: (activeConversationId ?? 'c09e5a25-d817-4563-9d92-25928d999b76'),
             sender_id: me.id,
             kind: attach.type,
             body: trimmed || null,
@@ -347,7 +348,7 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
     });
     void enqueueOutbox({
       client_id: clientId,
-      conversation_id: CONVERSATION_ID,
+      conversation_id: (activeConversationId ?? 'c09e5a25-d817-4563-9d92-25928d999b76'),
       sender_id: me.id,
       kind,
       body: trimmed,
@@ -1334,14 +1335,14 @@ export default function ChatPage({ onOpenNotifications }: { onOpenNotifications:
                 void (async () => {
                   try {
                     const res = await uploadPrivateMedia({
-                      conversationId: CONVERSATION_ID,
+                      conversationId: (activeConversationId ?? 'c09e5a25-d817-4563-9d92-25928d999b76'),
                       ownerId: me.id,
                       file: blob,
                     });
                     const cloudUrl = 'signedUrl' in res ? res.signedUrl : url;
                     await enqueueOutbox({
                       client_id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cli-${Date.now()}`,
-                      conversation_id: CONVERSATION_ID,
+                      conversation_id: (activeConversationId ?? 'c09e5a25-d817-4563-9d92-25928d999b76'),
                       sender_id: me.id,
                       kind: 'voice',
                       body: null,

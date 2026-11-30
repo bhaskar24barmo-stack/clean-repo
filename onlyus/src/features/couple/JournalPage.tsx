@@ -5,7 +5,7 @@ import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
 import { COPY } from '@/copy';
-import { CONVERSATION_ID } from '@/data/demoData';
+
 import { supabase } from '@/lib/supabase';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import { useAppStore } from '@/stores/useAppStore';
@@ -31,6 +31,7 @@ function loadCachedJournal(): LocalJournalEntry[] {
 }
 
 export default function JournalPage() {
+  const activeConversationId = useAppStore((state) => state.conversationId ?? 'c09e5a25-d817-4563-9d92-25928d999b76');
   const navigate = useNavigate();
   const { currentUserRole, profiles } = useAppStore();
   const me = profiles[currentUserRole ?? 'me'];
@@ -51,7 +52,7 @@ export default function JournalPage() {
         const { data, error } = await supabase
           .from('journal_entries')
           .select('*')
-          .eq('conversation_id', CONVERSATION_ID)
+          .eq('conversation_id', activeConversationId)
           .order('created_at', { ascending: false });
 
         if (!error && data && mounted) {
@@ -75,10 +76,10 @@ export default function JournalPage() {
     void fetchRemote();
 
     const channel = supabase
-      .channel(`realtime-journal-${CONVERSATION_ID}`)
+      .channel(`realtime-journal-${activeConversationId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'journal_entries', filter: `conversation_id=eq.${CONVERSATION_ID}` },
+        { event: '*', schema: 'public', table: 'journal_entries', filter: `conversation_id=eq.${activeConversationId}` },
         () => {
           void fetchRemote();
         }
@@ -89,7 +90,7 @@ export default function JournalPage() {
       mounted = false;
       if (supabase) void supabase.removeChannel(channel);
     };
-  }, [me.id, me.display_name, partner.display_name]);
+  }, [me.id, me.display_name, partner.display_name, activeConversationId]);
 
   async function addEntry(e: React.FormEvent) {
     e.preventDefault();
@@ -120,7 +121,7 @@ export default function JournalPage() {
       try {
         await supabase.from('journal_entries').insert({
           id: newId,
-          conversation_id: CONVERSATION_ID,
+          conversation_id: activeConversationId,
           author_id: me.id,
           title: newEntry.title,
           body: newEntry.body,

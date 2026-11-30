@@ -5,7 +5,7 @@ import { Card } from '@/design-system/Card';
 import { Button } from '@/design-system/Button';
 import { EmptyState } from '@/design-system/EmptyState';
 import { COPY } from '@/copy';
-import { CONVERSATION_ID } from '@/data/demoData';
+
 import { supabase } from '@/lib/supabase';
 import { playSoftChime, triggerHeartbeatHaptic } from '@/services/notifications';
 import { useAppStore } from '@/stores/useAppStore';
@@ -29,6 +29,7 @@ function loadCachedCountdowns(): LocalCountdown[] {
 }
 
 export default function CountdownsPage() {
+  const activeConversationId = useAppStore((state) => state.conversationId ?? 'c09e5a25-d817-4563-9d92-25928d999b76');
   const navigate = useNavigate();
   const { currentUserRole, profiles, world } = useAppStore();
   const role = currentUserRole ?? 'me';
@@ -51,7 +52,7 @@ export default function CountdownsPage() {
         const { data, error } = await supabase
           .from('countdowns')
           .select('*')
-          .eq('conversation_id', CONVERSATION_ID)
+          .eq('conversation_id', activeConversationId)
           .order('target_at', { ascending: true });
 
         if (!error && data && mounted) {
@@ -73,10 +74,10 @@ export default function CountdownsPage() {
     void fetchRemote();
 
     const channel = supabase
-      .channel(`realtime-countdowns-${CONVERSATION_ID}`)
+      .channel(`realtime-countdowns-${activeConversationId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'countdowns', filter: `conversation_id=eq.${CONVERSATION_ID}` },
+        { event: '*', schema: 'public', table: 'countdowns', filter: `conversation_id=eq.${activeConversationId}` },
         () => {
           void fetchRemote();
         }
@@ -87,7 +88,7 @@ export default function CountdownsPage() {
       mounted = false;
       if (supabase) void supabase.removeChannel(channel);
     };
-  }, []);
+  }, [activeConversationId]);
 
   async function addItem(e: React.FormEvent) {
     e.preventDefault();
@@ -117,7 +118,7 @@ export default function CountdownsPage() {
       try {
         await supabase.from('countdowns').insert({
           id: newId,
-          conversation_id: CONVERSATION_ID,
+          conversation_id: activeConversationId,
           title: newItem.title,
           target_at: new Date(newItem.targetAt).toISOString(),
           emoji: newItem.emoji,

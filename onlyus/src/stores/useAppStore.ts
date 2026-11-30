@@ -160,6 +160,8 @@ function persist(slice: PersistedSlice) {
 }
 
 export interface AppStore extends PersistedSlice {
+  conversationId: string | null;
+  setConversationId: (id: string | null) => void;
   partnerTyping: boolean;
   activeCall: ActiveCallSession | null;
   toasts: InAppToast[];
@@ -170,6 +172,8 @@ export interface AppStore extends PersistedSlice {
   signInAsRole: (role: UserRole) => void;
   completeOnboarding: () => void;
   signOutDemo: () => void;
+  clearAccountData: () => void;
+  bindCoupleUsers: (userId: string, partnerUserId: string | null) => void;
   setPairCode: (code: string) => void;
   updateProfile: (role: UserRole, patch: Partial<Profile>) => void;
   receiveLiveMessage: (msg: Message) => void;
@@ -301,6 +305,13 @@ export const useAppStore = create<AppStore>((set, get) => {
 
   return {
     ...initial,
+    conversationId: null,
+    setConversationId(id) {
+      const previous = get().conversationId;
+      if (previous === id) return;
+      set({ conversationId: id, messages: [], calls: [], notifications: [], world: DEMO_COUPLE_WORLD, activeCall: null });
+      if (id) void get().syncRemoteMessages();
+    },
     partnerTyping: false,
     activeCall: null,
     toasts: [],
@@ -320,6 +331,47 @@ export const useAppStore = create<AppStore>((set, get) => {
     signOutDemo() {
       set({ currentUserRole: null, activeCall: null });
       sync({ currentUserRole: null });
+    },
+
+    clearAccountData() {
+      try {
+        const keep = new Set(['onlyus.accountId', 'onlyus.loginFails', 'onlyus.deviceId']);
+        for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+          const key = localStorage.key(i);
+          if (key?.startsWith('onlyus.') && !keep.has(key)) localStorage.removeItem(key);
+        }
+      } catch { /* Storage may be unavailable. */ }
+      set({
+        currentUserRole: null,
+        onboarded: false,
+        pairCode: createPairCode(),
+        profiles: DEMO_PROFILES,
+        messages: [],
+        calls: [],
+        notifications: [],
+        notifPrefs: DEFAULT_PREFS,
+        favoriteStickers: [],
+        recentStickers: [],
+        world: { ...DEMO_COUPLE_WORLD, memories: [], loveLetters: [] },
+        settings: DEFAULT_SETTINGS,
+        conversationId: null,
+        partnerTyping: false,
+        activeCall: null,
+        toasts: [],
+        viewerMessageId: null,
+      });
+    },
+
+    bindCoupleUsers(userId, partnerUserId) {
+      const role = get().currentUserRole ?? 'me';
+      const otherRole: UserRole = role === 'me' ? 'partner' : 'me';
+      const profiles = {
+        ...get().profiles,
+        [role]: { ...get().profiles[role], id: userId },
+        ...(partnerUserId ? { [otherRole]: { ...get().profiles[otherRole], id: partnerUserId } } : {}),
+      };
+      set({ profiles });
+      sync({ profiles });
     },
 
     setPairCode(code) {
@@ -366,7 +418,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     async syncRemoteMessages() {
       try {
-        const remote = await fetchConversationMessages(CONVERSATION_ID, 80);
+        const remote = await fetchConversationMessages(get().conversationId ?? CONVERSATION_ID, 80);
         if (remote && remote.length > 0) {
           const local = get().messages;
           const mergedMap = new Map<string, Message>();
@@ -417,7 +469,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
       const msg: Message = {
         id: `msg-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
-        conversation_id: CONVERSATION_ID,
+        conversation_id: get().conversationId ?? CONVERSATION_ID,
         sender_id: sender.id,
         client_id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `cli-${nowMs}`,
         kind,
@@ -586,7 +638,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         const now = new Date().toISOString();
         const msg: Message = {
           id: `msg-${Date.now()}`,
-          conversation_id: CONVERSATION_ID,
+          conversation_id: get().conversationId ?? CONVERSATION_ID,
           sender_id: partner.id,
           client_id: `cli-${Date.now()}`,
           kind: 'text',
@@ -620,7 +672,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         const now = new Date().toISOString();
         const msg: Message = {
           id: `msg-${Date.now()}`,
-          conversation_id: CONVERSATION_ID,
+          conversation_id: get().conversationId ?? CONVERSATION_ID,
           sender_id: partner.id,
           client_id: `cli-${Date.now()}`,
           kind: 'sticker',
@@ -666,7 +718,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       });
       if (get().settings.soundEffects) playSoftChime('ring');
       void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(get().pairCode, {
+        broadcastCallSignal(get().conversationId ?? get().pairCode, {
           type: 'call:ring',
           callId: id,
           kind,
@@ -697,7 +749,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const role = get().currentUserRole ?? 'me';
       set({ activeCall: { ...cur, status: 'active', startedAt: Date.now() } });
       void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(get().pairCode, {
+        broadcastCallSignal(get().conversationId ?? get().pairCode, {
           type: 'call:accept',
           callId: cur.id,
           fromRole: role,
@@ -710,7 +762,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       if (!cur) return;
       const role = get().currentUserRole ?? 'me';
       void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(get().pairCode, {
+        broadcastCallSignal(get().conversationId ?? get().pairCode, {
           type: 'call:decline',
           callId: cur.id,
           fromRole: role,
@@ -720,7 +772,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const partnerId = get().profiles[role === 'me' ? 'partner' : 'me'].id;
       const entry: Call = {
         id: cur.id,
-        conversation_id: CONVERSATION_ID,
+        conversation_id: get().conversationId ?? CONVERSATION_ID,
         caller_id: cur.direction === 'outgoing' ? myId : partnerId,
         callee_id: cur.direction === 'outgoing' ? partnerId : myId,
         kind: cur.kind,
@@ -743,7 +795,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       if (!cur) return;
       const role = get().currentUserRole ?? 'me';
       void import('@/services/callSignaling').then(({ broadcastCallSignal }) => {
-        broadcastCallSignal(get().pairCode, {
+        broadcastCallSignal(get().conversationId ?? get().pairCode, {
           type: 'call:end',
           callId: cur.id,
           fromRole: role,
@@ -754,7 +806,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       const duration = cur.startedAt ? Math.max(1, Math.round((Date.now() - cur.startedAt) / 1000)) : 0;
       const entry: Call = {
         id: cur.id,
-        conversation_id: CONVERSATION_ID,
+        conversation_id: get().conversationId ?? CONVERSATION_ID,
         caller_id: cur.direction === 'outgoing' ? myId : partnerId,
         callee_id: cur.direction === 'outgoing' ? partnerId : myId,
         kind: cur.kind,

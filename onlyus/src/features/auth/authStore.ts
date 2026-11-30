@@ -3,6 +3,7 @@ import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { useAppStore } from '@/stores/useAppStore';
 import { resolveProfileRole } from '@/services/profileRole';
+import { clearOutbox } from '@/features/chat/outbox';
 
 interface AuthState {
   session: Session | null;
@@ -11,6 +12,7 @@ interface AuthState {
   recovering: boolean;
   init: () => () => void;
   signIn: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string, displayName: string) => Promise<{ ok: boolean; session: boolean; error?: string }>;
   signInWithOtp: (email: string) => Promise<{ ok: boolean; error?: string }>;
   verifyOtp: (email: string, token: string) => Promise<{ ok: boolean; error?: string }>;
   signOut: () => Promise<void>;
@@ -20,7 +22,37 @@ interface AuthState {
 }
 
 const FAIL_KEY = 'onlyus.loginFails';
+const ACCOUNT_KEY = 'onlyus.accountId';
 const WAIT_MS = [0, 0, 0, 5_000, 15_000, 30_000, 60_000, 300_000];
+
+function clearAccountCache() {
+  try { localStorage.removeItem(ACCOUNT_KEY); } catch { /* Storage may be unavailable. */ }
+  useAppStore.getState().clearAccountData();
+  void clearOutbox().catch(() => {});
+}
+
+function prepareAccount(userId: string | null) {
+  if (!userId) {
+    clearAccountCache();
+    return;
+  }
+  let previousId: string | null = null;
+  try { previousId = localStorage.getItem(ACCOUNT_KEY); } catch { /* Storage may be unavailable. */ }
+  if (previousId !== userId) {
+    useAppStore.getState().clearAccountData();
+    void clearOutbox().catch(() => {});
+  }
+  try { localStorage.setItem(ACCOUNT_KEY, userId); } catch { /* Storage may be unavailable. */ }
+}
+
+function authRedirectUrl() {
+  const invite = typeof window !== 'undefined'
+    ? window.sessionStorage.getItem('onlyus.pendingInvite') || new URLSearchParams(window.location.search).get('invite')
+    : null;
+  return typeof window !== 'undefined'
+    ? `${window.location.origin}/${invite ? `?invite=${encodeURIComponent(invite)}` : ''}`
+    : undefined;
+}
 
 function backoff() {
   const raw = JSON.parse(localStorage.getItem(FAIL_KEY) ?? '{"n":0,"until":0}') as { n: number; until: number };
@@ -48,11 +80,14 @@ export const useAuth = create<AuthState>((set) => ({
     }
 
     supabase.auth.getSession().then(({ data }) => {
+      prepareAccount(data.session?.user?.id ?? null);
       set({ session: data.session, user: data.session?.user ?? null, ready: true });
       syncAppStoreUser(data.session);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') prepareAccount(null);
+      else if (session?.user?.id) prepareAccount(session.user.id);
       set({
         session,
         user: session?.user ?? null,
@@ -60,9 +95,7 @@ export const useAuth = create<AuthState>((set) => ({
         ...(event === 'PASSWORD_RECOVERY' ? { recovering: true } : {}),
       });
 
-      if (event === 'SIGNED_OUT') {
-        useAppStore.setState({ currentUserRole: null, onboarded: false, activeCall: null });
-      } else {
+      if (event !== 'SIGNED_OUT') {
         syncAppStoreUser(session);
       }
     });
@@ -92,6 +125,28 @@ export const useAuth = create<AuthState>((set) => ({
     return null;
   },
 
+  async signUp(email, password, displayName) {
+    if (!supabase) return { ok: false, session: false, error: 'Account creation is unavailable right now.' };
+    if (password.length < 12) return { ok: false, session: false, error: 'Use a password with at least 12 characters.' };
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = displayName.trim();
+    if (!cleanName) return { ok: false, session: false, error: 'Enter your name to create an account.' };
+    const { data, error } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: { display_name: cleanName },
+        emailRedirectTo: authRedirectUrl(),
+      },
+    });
+    if (error) return { ok: false, session: false, error: 'Could not create account. Check your details and try again.' };
+    if (data.session) {
+      set({ session: data.session, user: data.session.user, ready: true });
+      syncAppStoreUser(data.session);
+    }
+    return { ok: true, session: Boolean(data.session) };
+  },
+
   async signInWithOtp(email) {
     if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
     const cleanEmail = email.trim().toLowerCase();
@@ -99,7 +154,7 @@ export const useAuth = create<AuthState>((set) => ({
       email: cleanEmail,
       options: {
         shouldCreateUser: false,
-        emailRedirectTo: typeof window !== 'undefined' ? `${window.location.origin}/` : undefined,
+        emailRedirectTo: authRedirectUrl(),
       },
     });
     if (error) return { ok: false, error: error.message };
@@ -124,12 +179,12 @@ export const useAuth = create<AuthState>((set) => ({
 
   async signOut() {
     if (supabase) await supabase.auth.signOut({ scope: 'local' });
-    useAppStore.setState({ currentUserRole: null, onboarded: false, activeCall: null });
+    clearAccountCache();
   },
 
   async signOutEverywhere() {
     if (supabase) await supabase.auth.signOut({ scope: 'global' });
-    useAppStore.setState({ currentUserRole: null, onboarded: false, activeCall: null });
+    clearAccountCache();
   },
 
   async sendReset(email) {
