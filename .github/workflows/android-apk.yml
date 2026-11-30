@@ -29,6 +29,23 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Validate release configuration
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          ONLYUS_KEYSTORE_BASE64: ${{ secrets.ONLYUS_KEYSTORE_BASE64 }}
+          ONLYUS_KEYSTORE_PASSWORD: ${{ secrets.ONLYUS_KEYSTORE_PASSWORD }}
+          ONLYUS_KEY_ALIAS: ${{ secrets.ONLYUS_KEY_ALIAS }}
+          ONLYUS_KEY_PASSWORD: ${{ secrets.ONLYUS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY ONLYUS_KEYSTORE_BASE64 ONLYUS_KEYSTORE_PASSWORD ONLYUS_KEY_ALIAS ONLYUS_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required GitHub Actions secret: ${name}" >&2
+              exit 1
+            fi
+          done
+
       - name: Install dependencies and build web bundle
         run: |
           npm ci
